@@ -119,4 +119,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'حدث خطأ داخلي أثناء معالجة الطلب' });
 });
 
-app.listen(PORT, () => console.log('BotNest API listening on ' + PORT));
+app.listen(PORT, '0.0.0.0', () => console.log('BotNest API listening on ' + PORT));
