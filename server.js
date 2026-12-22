@@ -5,7 +5,7 @@ const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR || path.resolve(__dirname, '..', 'botnest-private-data');
 const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
@@ -58,6 +58,30 @@ app.put('/api/projects/:id/files/:name', (req, res) => {
     if (typeof req.body.content !== 'string') return res.status(400).json({ error: 'محتوى الملف غير صالح' });
     fs.writeFileSync(path.join(projectDir(req.params.id), name), req.body.content, 'utf8');
     res.json({ ok: true, name });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.patch('/api/projects/:id/files/:name', (req, res) => {
+  try {
+    const oldName = safeFilename(req.params.name);
+    const newName = safeFilename(req.body.newName);
+    const dir = projectDir(req.params.id);
+    const from = path.join(dir, oldName);
+    const to = path.join(dir, newName);
+    if (!fs.existsSync(from) || !fs.statSync(from).isFile()) return res.status(404).json({ error: 'الملف غير موجود' });
+    if (fs.existsSync(to) && oldName !== newName) return res.status(409).json({ error: 'يوجد ملف بهذا الاسم' });
+    if (oldName !== newName) fs.renameSync(from, to);
+    res.json({ ok: true, name: newName });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.delete('/api/projects/:id/files/:name', (req, res) => {
+  try {
+    const name = safeFilename(req.params.name);
+    const file = path.join(projectDir(req.params.id), name);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.status(404).json({ error: 'الملف غير موجود' });
+    fs.unlinkSync(file);
+    res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
