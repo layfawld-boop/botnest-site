@@ -42,6 +42,16 @@ const upload = multer({
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'BotNest API' }));
 
+// Safe placeholder: execution is intentionally delegated to an isolated runner,
+// never to the public web process.
+app.post('/api/projects/:id/start', (req, res) => {
+  if (!process.env.BOTNEST_RUNNER_URL || !process.env.BOTNEST_RUNNER_TOKEN) {
+    return res.status(503).json({ ok: false, code: 'RUNNER_NOT_CONFIGURED', error: 'محرك تشغيل البوتات غير مربوط حتى الآن. تم تجهيز الزر، وباقي ربط خادم التشغيل المعزول.' });
+  }
+  return res.status(501).json({ ok: false, code: 'RUNNER_ADAPTER_REQUIRED', error: 'تم ضبط بيانات محرك التشغيل لكن موصل التشغيل يحتاج إكمال.' });
+});
+
+
 app.post('/api/projects/:id/files', (req, res) => {
   upload.array('files', 30)(req, res, err => {
     if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'الحد الأقصى لحجم الملف 25MB' : err.message });
