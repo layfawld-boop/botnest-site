@@ -1,0 +1,88 @@
+const express = require('express');
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
+
+fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+app.use(express.json({ limit: '5mb' }));
+app.use(express.static(__dirname, { index: 'index.html' }));
+
+function safePart(value) {
+  const s = String(value || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  if (!s) throw new Error('معرّف أو اسم ملف غير صالح');
+  return s;
+}
+function projectDir(id) {
+  const dir = path.join(PROJECTS_DIR, safePart(id));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function safeFilename(name) {
+  const base = path.basename(String(name || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 180);
+  if (!base || base === '.' || base === '..') throw new Error('اسم الملف غير صالح');
+  return base;
+}
+const storage = multer.diskStorage({
+  destination(req, file, cb) {
+    try { cb(null, projectDir(req.params.id)); } catch (e) { cb(e); }
+  },
+  filename(req, file, cb) {
+    try { cb(null, safeFilename(file.originalname)); } catch (e) { cb(e); }
+  }
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 25 * 1024 * 1024, files: 30 }
+});
+
+app.get('/api/health', (req, res) => res.json({ ok: true, service: 'BotNest API' }));
+
+app.post('/api/projects/:id/files', (req, res) => {
+  upload.array('files', 30)(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'الحد الأقصى لحجم الملف 25MB' : err.message });
+    res.json({ ok: true, files: (req.files || []).map(f => ({
+      name: f.filename, size: f.size, mimeType: f.mimetype,
+      isImage: /^image\//.test(f.mimetype)
+    })) });
+  });
+});
+
+app.put('/api/projects/:id/files/:name', (req, res) => {
+  try {
+    const name = safeFilename(req.params.name);
+    if (typeof req.body.content !== 'string') return res.status(400).json({ error: 'محتوى الملف غير صالح' });
+    fs.writeFileSync(path.join(projectDir(req.params.id), name), req.body.content, 'utf8');
+    res.json({ ok: true, name });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.get('/api/projects/:id/files/:name', (req, res) => {
+  try {
+    const name = safeFilename(req.params.name);
+    const file = path.join(projectDir(req.params.id), name);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.status(404).json({ error: 'الملف غير موجود' });
+    res.download(file, name);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.get('/api/projects/:id/files', (req, res) => {
+  try {
+    const dir = projectDir(req.params.id);
+    const files = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(x => x.isFile())
+      .map(x => { const stat = fs.statSync(path.join(dir, x.name)); return { name:x.name, size:stat.size, modifiedAt:stat.mtime.toISOString() }; });
+    res.json({ ok:true, files });
+  } catch (e) { res.status(400).json({ error:e.message }); }
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'حدث خطأ داخلي أثناء معالجة الطلب' });
+});
+
+app.listen(PORT, () => console.log('BotNest API listening on ' + PORT));
