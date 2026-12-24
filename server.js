@@ -82,8 +82,8 @@ function safePart(value) {
   if (!s) throw new Error('معرّف أو اسم ملف غير صالح');
   return s;
 }
-function projectDir(id) {
-  const dir = path.join(PROJECTS_DIR, safePart(id));
+function projectDir(id, userId) {
+  const dir = path.join(PROJECTS_DIR, safePart(userId), safePart(id));
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -94,7 +94,7 @@ function safeFilename(name) {
 }
 const storage = multer.diskStorage({
   destination(req, file, cb) {
-    try { cb(null, projectDir(req.params.id)); } catch (e) { cb(e); }
+    try { cb(null, projectDir(req.params.id, req.discordUser.id)); } catch (e) { cb(e); }
   },
   filename(req, file, cb) {
     try { cb(null, safeFilename(file.originalname)); } catch (e) { cb(e); }
